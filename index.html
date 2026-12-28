@@ -57,6 +57,7 @@ dialog::backdrop{background:rgba(0,0,0,.35)}dialog[open]{animation:sheet .4s cub
 .icons{grid-template-columns:repeat(6,1fr);margin:12px 0}.icons .ico{width:40px;height:40px;font-size:21px;margin:0 auto}.icons button{padding:2px}
 .cal{grid-template-columns:repeat(7,1fr);gap:2px;text-align:center}.cal button{font-size:16px;padding:0;height:42px;border-radius:50%}.cal [aria-pressed=true]{background:var(--ac);color:#fff}
 .it .ico{width:40px;height:40px;font-size:20px;margin:0;flex:none}
+a.dl{display:block;text-align:center;text-decoration:none;font-weight:600;background:var(--ac);color:var(--on);border-radius:14px;padding:13px;margin-top:10px}button.share{margin-top:6px;background:none;font-size:14px}
 </style>
 </head>
 <body>
@@ -262,12 +263,14 @@ return zip([["[Content_Types].xml",HEAD+`<Types xmlns="${P}content-types"><Defau
 ["xl/workbook.xml",HEAD+`<workbook xmlns="${NS}spreadsheetml/2006/main" xmlns:r="${O}"><sheets>${names.map((s,i)=>`<sheet name="${s}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join("")}</sheets></workbook>`],
 ["xl/_rels/workbook.xml.rels",rel([...names.map((_,i)=>["worksheet",`worksheets/sheet${i+1}.xml`]),["styles","styles.xml"]])],
 ["xl/styles.xml",styles],...data.map((d,i)=>[`xl/worksheets/sheet${i+1}.xml`,d])])}
-async function exportExcel(){const file=new File([toXLSX()],name.replace(/\.csv$/i,"")+".xlsx",{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
-if(!direct&&navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file]})}catch(e){}return}
-const a=document.createElement("a");a.href=URL.createObjectURL(file);a.download=file.name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);state("Excel scaricato"+(dirty?" · CSV non ancora salvato":""))}
-function openExport(){const go=f=>()=>{sheet.close();f()};
-const a=btn("📊 Excel (da consultare)",go(exportExcel),"p"),b=btn("📄 CSV (da riaprire nell'app)",go(download));b.style.marginTop="8px";
-sheet.replaceChildren(head("Scarica"),a,b);sheet.showModal()}
+function openExport(){const msg=el("div","mu");let files;
+try{const base=name.replace(/\.csv$/i,"");files=[["📊 Excel (da consultare)",new File([toXLSX()],base+".xlsx",{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"})],["📄 CSV (da riaprire nell'app)",new File([toCSV()],base+".csv",{type:"text/csv"})]]}
+catch(e){sheet.replaceChildren(head("Scarica"),el("div","mu","Non riesco a creare il file: "+e.message));sheet.showModal();return}
+const nodes=[head("Scarica")];
+for(const[label,file]of files){const a=el("a","dl",label);a.href=URL.createObjectURL(file);a.download=file.name;
+a.onclick=()=>{msg.textContent="Download di "+file.name+" avviato: controlla la cartella Download.";if(file.name.endsWith(".csv")){dirty=false;state()}};nodes.push(a);
+if(!direct&&navigator.canShare&&navigator.canShare({files:[file]}))nodes.push(btn("Condividi / Salva su File",async()=>{try{await navigator.share({files:[file]})}catch(e){if(e.name!=="AbortError")msg.textContent="Condivisione non riuscita ("+e.name+"): usa il pulsante blu."}},"share"))}
+sheet.replaceChildren(...nodes,msg);sheet.showModal()}
 </script>
 </body>
 </html>
