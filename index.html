@@ -18,7 +18,10 @@ button{cursor:pointer}.p{background:var(--ac);color:var(--bg);border:0;font-weig
 .big{font-size:32px;font-weight:700}.in{color:var(--in)}.out{color:var(--out)}
 .bar{height:6px;background:var(--ln);border-radius:4px;overflow:hidden}.bar i{display:block;height:100%}
 .it{display:flex;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--ln)}
-.sm{width:auto;padding:6px 10px;font-size:13px}
+.sm{flex:none;width:auto;padding:6px 10px;font-size:13px}
+@media (min-width:900px){body{max-width:1180px;padding:24px}#start{max-width:520px;margin:15vh auto}
+.cols{display:grid;grid-template-columns:360px minmax(0,1fr);gap:16px;align-items:start}
+.side{display:grid;grid-template-columns:1fr 1fr;column-gap:12px;align-items:stretch}.side>.wide{grid-column:1/-1}}
 </style>
 </head>
 <body>
@@ -26,6 +29,7 @@ button{cursor:pointer}.p{background:var(--ac);color:var(--bg);border:0;font-weig
 <div class="r"><button class="p" id="open">Apri file</button><button id="new">Nuovo file</button></div><input type="file" id="file" accept=".csv,text/csv" hidden><div class="mu" id="msg0" role="status"></div></section>
 <div id="app" hidden>
 <section style="position:sticky;top:env(safe-area-inset-top);z-index:1"><div class="r" style="margin:0"><span class="g mu" id="state" role="status"></span><button class="sm p" id="save">Salva file</button></div></section>
+<div class="cols"><div>
 <section>
 <div class="r"><button class="sm" id="prev" aria-label="Mese precedente">‹</button><b class="g" id="month" style="text-align:center;text-transform:capitalize"></b><button class="sm" id="next" aria-label="Mese successivo">›</button></div>
 <div class="mu">Saldo totale</div><div class="big" id="bal"></div>
@@ -41,10 +45,12 @@ button{cursor:pointer}.p{background:var(--ac);color:var(--bg);border:0;font-weig
 <button class="p">Aggiungi</button><div class="mu" id="msg" role="status"></div>
 </form>
 </section>
+</div><div class="side">
 <section><h2>Dove vanno i soldi</h2><div class="r"><svg id="pie" viewBox="0 0 42 42" width="130" height="130" style="flex:none"></svg><div class="g" id="leg"></div></div></section>
 <section><h2>Budget mensili</h2><div id="bud"></div>
 <div class="r" style="margin-top:10px"><select id="bcat"></select><input id="bval" inputmode="decimal" placeholder="€ al mese"><button class="sm" id="bset">Salva</button></div></section>
-<section><h2>Movimenti</h2><div id="list"></div></section>
+<section class="wide"><h2>Movimenti</h2><div id="list"></div></section>
+</div></div>
 </div>
 <script>
 const $=id=>document.getElementById(id);
