@@ -60,6 +60,9 @@ dialog::backdrop{background:rgba(0,0,0,.35)}dialog[open]{animation:sheet .4s cub
 .cal{grid-template-columns:repeat(7,1fr);gap:2px;text-align:center}.cal button{font-size:16px;padding:0;height:42px;border-radius:50%}.cal [aria-pressed=true]{background:var(--ac);color:#fff}
 .it .ico{width:40px;height:40px;font-size:20px;margin:0;flex:none}
 a.dl{display:block;text-align:center;text-decoration:none;font-weight:600;background:var(--ac);color:var(--on);border-radius:14px;padding:13px;margin-top:10px}button.share{margin-top:6px;background:none;font-size:14px}
+.pick.month{justify-content:center;font-weight:700;text-transform:capitalize}
+.months{grid-template-columns:repeat(3,1fr);margin-bottom:10px}.months button{font-size:16px;padding:14px 2px;text-transform:capitalize;background:var(--fill)}
+.months [aria-pressed=true]{background:var(--ac);color:var(--on)}.months button.has::after{content:"•";display:block;line-height:6px;color:var(--ac)}.months [aria-pressed=true].has::after{color:var(--on)}
 </style>
 </head>
 <body>
@@ -69,7 +72,7 @@ a.dl{display:block;text-align:center;text-decoration:none;font-weight:600;backgr
 <section style="position:sticky;top:env(safe-area-inset-top);z-index:1"><div class="r" style="margin:0"><span class="g mu" id="state" role="status"></span><button class="sm" id="copy">Scarica</button><button class="sm p" id="save">Salva file</button></div></section>
 <div class="cols"><div>
 <section>
-<div class="r"><button class="sm" id="prev" aria-label="Mese precedente">‹</button><b class="g" id="month" style="text-align:center;text-transform:capitalize"></b><button class="sm" id="next" aria-label="Mese successivo">›</button></div>
+<div class="r"><button class="sm" id="prev" aria-label="Mese precedente">‹</button><button type="button" class="g pick month" id="month" aria-label="Scegli mese e anno"></button><button class="sm" id="next" aria-label="Mese successivo">›</button></div>
 <div class="mu">Saldo totale</div><div class="big" id="bal"></div>
 <div class="r" style="margin:6px 0 0"><span class="g in" id="inc"></span><span class="out" id="exp"></span></div>
 </section>
@@ -274,6 +277,12 @@ for(const[label,file]of files){const a=el("a","dl",label);a.href=URL.createObjec
 a.onclick=()=>{msg.textContent="Download di "+file.name+" avviato: controlla la cartella Download.";if(file.name.endsWith(".csv")){dirty=false;state()}};nodes.push(a);
 if(mobile&&navigator.canShare&&navigator.canShare({files:[file]}))nodes.push(btn("Condividi / Salva su File",async()=>{try{await navigator.share({files:[file]})}catch(e){if(e.name!=="AbortError")msg.textContent="Condivisione non riuscita ("+e.name+"): usa il pulsante blu."}},"share"))}
 sheet.replaceChildren(...nodes,msg);sheet.showModal()}
+function openMonth(y=+ym.slice(0,4)){
+const g=el("div","grid months");
+for(let n=1;n<=12;n++){const m=y+"-"+pad(n),b=btn(new Date(y,n-1,15).toLocaleDateString("it-IT",{month:"short"}),()=>{ym=m;sheet.close();render()},monthTx(m).length?"has":"");b.setAttribute("aria-pressed",m===ym);g.append(b)}
+sheet.replaceChildren(head(String(y),btn("‹",()=>openMonth(y-1)),btn("›",()=>openMonth(y+1))),g,btn("Questo mese",()=>{ym=today().slice(0,7);sheet.close();render()}));
+if(!sheet.open)sheet.showModal()}
+$("month").onclick=()=>openMonth();
 </script>
 </body>
 </html>
