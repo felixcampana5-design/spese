@@ -63,7 +63,7 @@ dialog::backdrop{background:rgba(0,0,0,.35)}dialog[open]{animation:sheet .4s cub
 <section id="start"><h2>Le mie spese</h2><p class="mu">Apri il tuo file per continuare, oppure iniziane uno nuovo.</p>
 <div class="r"><button class="p" id="open">Apri file</button><button id="new">Nuovo file</button></div><input type="file" id="file" accept=".csv,text/csv" hidden><div class="mu" id="msg0" role="status"></div></section>
 <div id="app" hidden>
-<section style="position:sticky;top:env(safe-area-inset-top);z-index:1"><div class="r" style="margin:0"><span class="g mu" id="state" role="status"></span><button class="sm" id="copy">Scarica copia</button><button class="sm p" id="save">Salva file</button></div></section>
+<section style="position:sticky;top:env(safe-area-inset-top);z-index:1"><div class="r" style="margin:0"><span class="g mu" id="state" role="status"></span><button class="sm" id="copy">Scarica</button><button class="sm p" id="save">Salva file</button></div></section>
 <div class="cols"><div>
 <section>
 <div class="r"><button class="sm" id="prev" aria-label="Mese precedente">‹</button><b class="g" id="month" style="text-align:center;text-transform:capitalize"></b><button class="sm" id="next" aria-label="Mese successivo">›</button></div>
@@ -212,7 +212,7 @@ try{const[h]=await showOpenFilePicker({types:TY});await load(await h.getFile());
 $("new").onclick=()=>{dirty=true;start()};
 $("file").onchange=async()=>{const f=$("file").files[0];if(!f)return;try{await load(f)}catch(e){$("msg0").textContent=e.message}$("file").value=""};
 function download(){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([toCSV()],{type:"text/csv"}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);dirty=false;state("Scaricato "+name+": lo trovi nei Download.")}
-$("copy").onclick=download;
+$("copy").onclick=()=>openExport();
 let dl=null;window.claude&&window.claude.use&&window.claude.use("downloads").then(d=>dl=d);
 $("save").onclick=async()=>{const file=new File([toCSV()],name,{type:"text/csv"});
 if(direct){try{if(!handle)handle=await showSaveFilePicker({suggestedName:name,types:TY});const w=await handle.createWritable();await w.write(toCSV());await w.close();dirty=false;state("Salvato in "+handle.name)}catch(e){if(e.name==="AbortError")state("Salvataggio annullato: modifiche non salvate.");else download()}return}
@@ -221,6 +221,53 @@ else if(navigator.canShare&&navigator.canShare({files:[file]}))await navigator.s
 else return download();
 dirty=false;state("File esportato: controlla di averlo salvato.")}catch(e){state("Salvataggio annullato: modifiche non salvate.")}};
 onbeforeunload=e=>{if(dirty)e.preventDefault()};
+const CRC=Array.from({length:256},(_,n)=>{for(let k=0;k<8;k++)n=n&1?0xedb88320^(n>>>1):n>>>1;return n>>>0});
+function zip(files){const enc=new TextEncoder,parts=[],dir=[];let off=0;
+const rec=(size,vals)=>{const b=new DataView(new ArrayBuffer(size));let p=0;for(const[v,n]of vals){n===2?b.setUint16(p,v,true):b.setUint32(p,v,true);p+=n}return new Uint8Array(b.buffer)};
+for(const[path,text]of files){const nm=enc.encode(path),data=enc.encode(text);let c=~0;for(const x of data)c=CRC[(c^x)&255]^(c>>>8);c=~c>>>0;
+const common=[[20,2],[0x800,2],[0,2],[0,2],[33,2],[c,4],[data.length,4],[data.length,4],[nm.length,2],[0,2]];
+parts.push(rec(30,[[0x04034b50,4],...common]),nm,data);
+dir.push(rec(46,[[0x02014b50,4],[20,2],...common,[0,2],[0,2],[0,2],[0,4],[off,4]]),nm);off+=30+nm.length+data.length}
+const size=dir.reduce((s,a)=>s+a.length,0);
+return new Blob([...parts,...dir,rec(22,[[0x06054b50,4],[0,2],[0,2],[files.length,2],[files.length,2],[size,4],[off,4],[0,2]])],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"})}
+const xml=v=>String(v).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g,"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+const HEAD='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',NS="http://schemas.openxmlformats.org/";
+// cell styles: 1 header, 2 date, 3 money, 4 text, 5 total label, 6 total money
+function wsheet(widths,rows,filter){const col=i=>"ABCDE"[i];
+const cell=(c,ref)=>{if(c.f)return`<c r="${ref}" s="${c.s}"><f>${xml(c.f)}</f><v>${c.v}</v></c>`;
+return typeof c.v==="number"?`<c r="${ref}" s="${c.s}"><v>${c.v}</v></c>`:`<c r="${ref}" s="${c.s}" t="inlineStr"><is><t xml:space="preserve">${xml(c.v)}</t></is></c>`};
+return HEAD+`<worksheet xmlns="${NS}spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${widths.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join("")}</cols><sheetData>${rows.map((r,i)=>`<row r="${i+1}"${i?"":' ht="22" customHeight="1"'}>${r.map((c,j)=>cell(c,col(j)+(i+1))).join("")}</row>`).join("")}</sheetData>${filter?`<autoFilter ref="${filter}"/>`:""}<pageSetup orientation="landscape" paperSize="9"/></worksheet>`}
+function toXLSX(){const months=new Set(db.tx.map(t=>t.date.slice(0,7)));db.rec.forEach(r=>{for(let m=r.date.slice(0,7);m<=today().slice(0,7);m=shift(m,1))months.add(m)});
+const tx=[...months].sort().flatMap(monthTx).sort((a,b)=>a.date.localeCompare(b.date));
+const H=a=>a.map(v=>({v,s:1})),T=v=>({v,s:4}),M=(c,f)=>({v:c/100,s:3,f}),serial=d=>{const[y,m,g]=d.split("-").map(Number);return Date.UTC(y,m-1,g)/864e5+25569};
+const n=tx.length,last=Math.max(n+1,2),R=c=>`Movimenti!$${c}$2:$${c}$${last}`,sum=a=>a.reduce((s,t)=>s+t.amt,0),of=(type,f)=>sum(tx.filter(t=>t.type===type&&f(t)));
+const word=t=>t==="in"?"Entrata":"Spesa";
+const mov=[H(["Data","Tipo","Categoria","Importo","Nota"]),...tx.map(t=>[{v:serial(t.date),s:2},T(word(t.type)),T(t.cat),M(t.type==="in"?t.amt:-t.amt),T(t.note||"")])];
+if(n)mov.push([],[{v:"Saldo",s:5},{v:"",s:5},{v:"",s:5},{v:(of("in",()=>1)-of("out",()=>1))/100,s:6,f:`SUBTOTAL(109,D2:D${n+1})`},{v:"",s:5}]);
+const mesi=[H(["Mese","Entrate","Spese","Saldo"]),...[...months].sort().filter(m=>tx.some(t=>t.date.startsWith(m))).map((m,i)=>{
+const inc=of("in",t=>t.date.startsWith(m)),out=of("out",t=>t.date.startsWith(m)),[y,mm]=m.split("-").map(Number),from=serial(m+"-01"),to=serial(shift(m,1)+"-01");
+const s=type=>`SUMIFS(${R("D")},${R("B")},"${type}",${R("A")},">=${from}",${R("A")},"<${to}")`;
+return[T(new Date(y,mm-1,15).toLocaleDateString("it-IT",{month:"long",year:"numeric"})),M(inc,s("Entrata")),M(out,"-"+s("Spesa")),M(inc-out,`B${i+2}-C${i+2}`)]})];
+const keys=[...new Set(tx.map(t=>t.type+"|"+t.cat))].sort();
+const cats=[H(["Categoria","Tipo","Totale"]),...keys.map((k,i)=>{const type=k.slice(0,k.indexOf("|")),c=k.slice(type.length+1),v=of(type,t=>t.cat===c);
+return[T(c),T(word(type)),M(v,`ABS(SUMPRODUCT((${R("C")}=A${i+2})*(${R("B")}=B${i+2})*${R("D")}))`)]})];
+const names=["Movimenti","Riepilogo mensile","Categorie"],data=[wsheet([13,11,22,15,40],mov,n?`A1:E${n+1}`:""),wsheet([22,16,16,16],mesi),wsheet([26,11,16],cats)];
+const font=(extra,color)=>`<font>${extra}<sz val="11"/><color rgb="${color}"/><name val="Calibri"/></font>`,fill=c=>`<fill><patternFill patternType="solid"><fgColor rgb="${c}"/></patternFill></fill>`;
+const xf=(num,f,fi,b,al="")=>`<xf numFmtId="${num}" fontId="${f}" fillId="${fi}" borderId="${b}" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center"${al}/></xf>`;
+const styles=HEAD+`<styleSheet xmlns="${NS}spreadsheetml/2006/main"><numFmts count="2"><numFmt numFmtId="164" formatCode="#,##0.00\\ &quot;€&quot;;[Red]\\-#,##0.00\\ &quot;€&quot;"/><numFmt numFmtId="165" formatCode="dd/mm/yyyy"/></numFmts><fonts count="3">${font("","FF1C1C1E")}${font("<b/>","FFFFFFFF")}${font("<b/>","FF1C1C1E")}</fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>${fill("FF007AFF")}${fill("FFF2F2F7")}</fills><borders count="2"><border/><border><left/><right/><top/><bottom style="thin"><color rgb="FFD1D1D6"/></bottom></border></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="7">${xf(0,0,0,0)}${xf(0,1,2,0,' horizontal="center"')}${xf(165,0,0,1,' horizontal="left"')}${xf(164,0,0,1)}${xf(0,0,0,1)}${xf(0,2,3,0)}${xf(164,2,3,0)}</cellXfs></styleSheet>`;
+const P=NS+"package/2006/",O=NS+"officeDocument/2006/relationships",CT="application/vnd.openxmlformats-officedocument.spreadsheetml.";
+const rel=list=>HEAD+`<Relationships xmlns="${P}relationships">${list.map(([t,target],i)=>`<Relationship Id="rId${i+1}" Type="${O}/${t}" Target="${target}"/>`).join("")}</Relationships>`;
+return zip([["[Content_Types].xml",HEAD+`<Types xmlns="${P}content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="${CT}sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="${CT}styles+xml"/>${names.map((_,i)=>`<Override PartName="/xl/worksheets/sheet${i+1}.xml" ContentType="${CT}worksheet+xml"/>`).join("")}</Types>`],
+["_rels/.rels",rel([["officeDocument","xl/workbook.xml"]])],
+["xl/workbook.xml",HEAD+`<workbook xmlns="${NS}spreadsheetml/2006/main" xmlns:r="${O}"><sheets>${names.map((s,i)=>`<sheet name="${s}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join("")}</sheets></workbook>`],
+["xl/_rels/workbook.xml.rels",rel([...names.map((_,i)=>["worksheet",`worksheets/sheet${i+1}.xml`]),["styles","styles.xml"]])],
+["xl/styles.xml",styles],...data.map((d,i)=>[`xl/worksheets/sheet${i+1}.xml`,d])])}
+async function exportExcel(){const file=new File([toXLSX()],name.replace(/\.csv$/i,"")+".xlsx",{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
+if(!direct&&navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file]})}catch(e){}return}
+const a=document.createElement("a");a.href=URL.createObjectURL(file);a.download=file.name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);state("Excel scaricato"+(dirty?" · CSV non ancora salvato":""))}
+function openExport(){const go=f=>()=>{sheet.close();f()};
+const a=btn("📊 Excel (da consultare)",go(exportExcel),"p"),b=btn("📄 CSV (da riaprire nell'app)",go(download));b.style.marginTop="8px";
+sheet.replaceChildren(head("Scarica"),a,b);sheet.showModal()}
 </script>
 </body>
 </html>
