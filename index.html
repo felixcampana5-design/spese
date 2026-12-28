@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Le mie spese</title>
+<meta name="claude:search" content="App per registrare spese ed entrate, con budget mensili per categoria, grafico a ciambella e movimenti ricorrenti. Si usa dal telefono, tipo Spendee. I dati si salvano in un file CSV scelto da chi la usa.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Spese">
+<style>
+:root{--bg:#f4f5f7;--card:#fff;--tx:#17191c;--mu:#6b7280;--ac:#0f766e;--in:#15803d;--out:#c2410c;--ln:#e5e7eb}
+@media (prefers-color-scheme:dark){:root{--bg:#111316;--card:#1b1e23;--tx:#f1f2f4;--mu:#9ca3af;--ac:#2dd4bf;--in:#4ade80;--out:#fb923c;--ln:#2b2f36}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.4 -apple-system,system-ui,sans-serif;padding:calc(14px + env(safe-area-inset-top)) 14px calc(30px + env(safe-area-inset-bottom));max-width:520px;margin:auto}
+section{background:var(--card);border-radius:16px;padding:14px;margin-bottom:12px}h2{font-size:15px;margin:0 0 10px}
+input,select,button,textarea{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--ln);border-radius:10px;padding:10px;width:100%;min-width:0}
+button{cursor:pointer}.p{background:var(--ac);color:var(--bg);border:0;font-weight:600}
+.r{display:flex;gap:8px;align-items:center;margin-bottom:8px}.mu{color:var(--mu);font-size:13px}.g{flex:1;min-width:0}
+.big{font-size:32px;font-weight:700}.in{color:var(--in)}.out{color:var(--out)}
+.bar{height:6px;background:var(--ln);border-radius:4px;overflow:hidden}.bar i{display:block;height:100%}
+.it{display:flex;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--ln)}
+.sm{width:auto;padding:6px 10px;font-size:13px}
+</style>
+</head>
+<body>
+<section id="start"><h2>Le mie spese</h2><p class="mu">Apri il tuo file per continuare, oppure iniziane uno nuovo.</p>
+<div class="r"><button class="p" id="open">Apri file</button><button id="new">Nuovo file</button></div><input type="file" id="file" accept=".csv,text/csv" hidden><div class="mu" id="msg0" role="status"></div></section>
+<div id="app" hidden>
+<section style="position:sticky;top:env(safe-area-inset-top);z-index:1"><div class="r" style="margin:0"><span class="g mu" id="state" role="status"></span><button class="sm p" id="save">Salva file</button></div></section>
+<section>
+<div class="r"><button class="sm" id="prev" aria-label="Mese precedente">‹</button><b class="g" id="month" style="text-align:center;text-transform:capitalize"></b><button class="sm" id="next" aria-label="Mese successivo">›</button></div>
+<div class="mu">Saldo totale</div><div class="big" id="bal"></div>
+<div class="r" style="margin:6px 0 0"><span class="g in" id="inc"></span><span class="out" id="exp"></span></div>
+</section>
+<section>
+<h2>Nuovo movimento</h2>
+<form id="f">
+<div class="r"><select id="type" style="width:40%"><option value="out">Spesa</option><option value="in">Entrata</option></select><input id="amt" inputmode="decimal" placeholder="Importo €" required></div>
+<div class="r"><select id="cat"></select><input id="date" type="date" required></div>
+<div class="r"><input id="note" placeholder="Nota (facoltativa)"></div>
+<label class="r mu"><input type="checkbox" id="rec" style="width:auto"> Si ripete ogni mese</label>
+<button class="p">Aggiungi</button><div class="mu" id="msg" role="status"></div>
+</form>
+</section>
+<section><h2>Dove vanno i soldi</h2><div class="r"><svg id="pie" viewBox="0 0 42 42" width="130" height="130" style="flex:none"></svg><div class="g" id="leg"></div></div></section>
+<section><h2>Budget mensili</h2><div id="bud"></div>
+<div class="r" style="margin-top:10px"><select id="bcat"></select><input id="bval" inputmode="decimal" placeholder="€ al mese"><button class="sm" id="bset">Salva</button></div></section>
+<section><h2>Movimenti</h2><div id="list"></div></section>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const CATS={out:["Spesa alimentare","Casa","Trasporti","Ristoranti","Svago","Abbonamenti","Salute","Shopping","Altro"],in:["Stipendio","Regali","Altro"]};
+const COL=["#0f766e","#ea580c","#2563eb","#db2777","#7c3aed","#ca8a04","#16a34a","#dc2626","#64748b"];
+let db={tx:[],rec:[],bud:{}},dirty=false;
+const save=()=>{dirty=true;state()};
+const state=(t)=>{$("state").textContent=t||(dirty?"● Modifiche non salvate":"Nessuna modifica da salvare")};
+const eur=n=>(n/100).toLocaleString("it-IT",{style:"currency",currency:"EUR"});
+const cents=s=>{s=s.replace(/[€\s]/g,"");if(s.includes(","))s=s.replace(/\./g,"").replace(",",".");return Math.round(Number(s)*100)};
+const pad=n=>String(n).padStart(2,"0");
+const today=()=>{const d=new Date;return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())};
+let ym=today().slice(0,7);
+const shift=(m,k)=>{let[y,n]=m.split("-").map(Number);const d=new Date(y,n-1+k,1);return d.getFullYear()+"-"+pad(d.getMonth()+1)};
+function recIn(m){return db.rec.filter(r=>m>=r.date.slice(0,7)&&(!r.end||m<r.end)&&!(r.skip||[]).includes(m)).map(r=>{const[y,n]=m.split("-").map(Number);const day=Math.min(+r.date.slice(8),new Date(y,n,0).getDate());return{...r,date:m+"-"+pad(day),isRec:true}}).filter(r=>r.date<=today())}
+const monthTx=m=>db.tx.filter(t=>t.date.startsWith(m)).concat(recIn(m));
+function balance(){let all=db.tx.filter(t=>t.date<=today());for(const r of db.rec)for(let m=r.date.slice(0,7);m<=today().slice(0,7);m=shift(m,1))all=all.concat(recIn(m).filter(x=>x.id===r.id));return all.reduce((s,t)=>s+(t.type==="in"?t.amt:-t.amt),0)}
+const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e};
+let asking=null;
+function render(){
+const tx=monthTx(ym).sort((a,b)=>b.date.localeCompare(a.date));
+$("month").textContent=new Date(ym+"-15").toLocaleDateString("it-IT",{month:"long",year:"numeric"});
+const sum=t=>tx.filter(x=>x.type===t).reduce((s,x)=>s+x.amt,0);
+$("bal").textContent=eur(balance());$("inc").textContent="Entrate "+eur(sum("in"));$("exp").textContent="Spese "+eur(sum("out"));
+const by={};tx.filter(t=>t.type==="out").forEach(t=>by[t.cat]=(by[t.cat]||0)+t.amt);
+const tot=sum("out");let off=25,svg='<circle cx="21" cy="21" r="15.9155" fill="none" stroke="var(--ln)" stroke-width="6"/>';
+const leg=$("leg");leg.replaceChildren();
+Object.entries(by).sort((a,b)=>b[1]-a[1]).forEach(([c,v])=>{const i=CATS.out.indexOf(c),col=COL[i<0?8:i],p=v/tot*100;
+svg+=`<circle cx="21" cy="21" r="15.9155" fill="none" stroke="${col}" stroke-width="6" stroke-dasharray="${p} ${100-p}" stroke-dashoffset="${off}"/>`;off-=p;
+const r=el("div","mu");const dot=el("span",null,"● ");dot.style.color=col;r.append(dot,c+" "+eur(v));leg.append(r)});
+if(!tot)leg.append(el("div","mu","Nessuna spesa questo mese."));$("pie").innerHTML=svg;
+const bud=$("bud");bud.replaceChildren();
+for(const[c,max]of Object.entries(db.bud)){const u=by[c]||0,w=el("div");w.style.marginBottom="10px";
+const h=el("div","r mu");h.style.marginBottom="4px";h.append(el("span","g",c),el("span",u>max?"out":"",eur(u)+" di "+eur(max)));
+const b=el("div","bar"),i=el("i");i.style.width=Math.min(100,u/max*100)+"%";i.style.background=u>max?"var(--out)":"var(--ac)";b.append(i);w.append(h,b);bud.append(w)}
+if(!Object.keys(db.bud).length)bud.append(el("div","mu","Nessun budget. Impostane uno qui sotto (0 per toglierlo)."));
+const list=$("list");list.replaceChildren();
+for(const t of tx){const row=el("div","it"),m=el("div","g");m.append(el("div",null,t.cat+(t.isRec?" ↻":"")),el("div","mu",t.date.split("-").reverse().join("/")+(t.note?" · "+t.note:"")));
+const k=t.id+t.date,del=el("button","sm",asking===k?(t.isRec?"Ferma da qui?":"Elimina?"):"✕");del.setAttribute("aria-label","Elimina");
+del.onclick=()=>{if(asking!==k){asking=k}else{if(t.isRec){const r=db.rec.find(r=>r.id===t.id);r.end=t.date.slice(0,7)}else db.tx=db.tx.filter(x=>x.id!==t.id);asking=null;save()}render()};
+row.append(m,el("b",t.type,(t.type==="in"?"+":"−")+eur(t.amt)),del);list.append(row)}
+if(!tx.length)list.append(el("div","mu","Ancora niente. Aggiungi il primo movimento qui sopra."));
+}
+const fill=(s,a)=>s.replaceChildren(...a.map(c=>new Option(c,c)));
+fill($("cat"),CATS.out);fill($("bcat"),CATS.out);$("date").value=today();
+$("type").onchange=()=>fill($("cat"),CATS[$("type").value]);
+$("f").onsubmit=e=>{e.preventDefault();const amt=cents($("amt").value);if(!(amt>0)){$("msg").textContent="Scrivi un importo valido.";return}
+const t={id:Date.now().toString(36),type:$("type").value,amt,cat:$("cat").value,date:$("date").value,note:$("note").value.trim()};
+db[$("rec").checked?"rec":"tx"].push(t);ym=t.date.slice(0,7);$("amt").value=$("note").value="";$("rec").checked=false;$("msg").textContent="Aggiunto.";save();render()};
+$("prev").onclick=()=>{ym=shift(ym,-1);render()};$("next").onclick=()=>{ym=shift(ym,1);render()};
+$("bset").onclick=()=>{const v=cents($("bval").value);if(v>0)db.bud[$("bcat").value]=v;else if(v===0)delete db.bud[$("bcat").value];else return;$("bval").value="";save();render()};
+const TYPES={"Spesa":["tx","out"],"Entrata":["tx","in"],"Spesa ricorrente":["rec","out"],"Entrata ricorrente":["rec","in"]};
+const q=v=>{v=String(v).replace(/^[=+\-@]/,"'$&");return /[;,"\n\r]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+const num=c=>(c/100).toFixed(2).replace(".",",");
+function toCSV(){const rows=[["Data","Tipo","Categoria","Importo","Nota","Id","Fine"]];
+for(const[name,[list,type]]of Object.entries(TYPES))for(const t of db[list])if(t.type===type)rows.push([t.date,name,t.cat,num(t.amt),t.note||"",t.id,t.end?t.end+"-01":""]);
+for(const[c,v]of Object.entries(db.bud))rows.push(["","Budget",c,num(v),"","",""]);
+return "\ufeff"+rows.map(r=>r.map(q).join(";")).join("\r\n")}
+function parse(text){text=text.replace(/^\ufeff/,"");const head=text.split(/\r?\n/)[0],sep=head.includes(";")?";":",";
+const rows=[];let row=[],v="",inq=false;
+for(let i=0;i<text.length;i++){const c=text[i];if(inq){if(c!=='"')v+=c;else if(text[i+1]==='"'){v+='"';i++}else inq=false}
+else if(c==='"'&&!v)inq=true;else if(c===sep){row.push(v);v=""}else if(c==="\n"){row.push(v);rows.push(row);row=[];v=""}else if(c!=="\r")v+=c}
+if(v||row.length){row.push(v);rows.push(row)}
+const H=rows.shift()||[],col=n=>H.indexOf(n);if(["Data","Tipo","Categoria","Importo"].some(n=>col(n)<0))throw new Error("Non sembra un file di questa app.");
+const iso=d=>{let m=d.match(/^(\d{4})-(\d\d)-(\d\d)$/);if(m)return d;m=d.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})$/);return m?(m[3].length===2?"20":"")+m[3]+"-"+pad(m[2])+"-"+pad(m[1]):null};
+const out={tx:[],rec:[],bud:{}};
+rows.forEach((r,i)=>{if(!r.some(x=>x.trim()))return;const g=n=>(r[col(n)]||"").trim().replace(/^'(?=[=+\-@])/,""),bad=()=>{throw new Error("Riga "+(i+2)+" non leggibile: file non caricato.")};
+const amt=cents(g("Importo")),cat=g("Categoria");if(!(amt>0)||!cat)bad();
+if(g("Tipo")==="Budget"){out.bud[cat]=amt;return}
+const k=TYPES[g("Tipo")],date=iso(g("Data"));if(!k||!date)bad();
+const t={id:g("Id")||"r"+i+Date.now().toString(36),type:k[1],amt,cat,date,note:g("Nota")};
+const end=iso(g("Fine"));if(end)t.end=end.slice(0,7);out[k[0]].push(t)});
+return out}
+let name="spese.csv",handle=null;
+const direct=!!window.showOpenFilePicker&&window.top===window;
+const TY=[{description:"CSV",accept:{"text/csv":[".csv"]}}];
+const load=async f=>{db=parse(await f.text());name=f.name;dirty=false;start()};
+function start(){$("start").hidden=true;$("app").hidden=false;state();render()}
+$("open").onclick=async()=>{if(!direct)return $("file").click();
+try{const[h]=await showOpenFilePicker({types:TY});await load(await h.getFile());handle=h}catch(e){if(e.name!=="AbortError")$("msg0").textContent=e.message}};
+$("new").onclick=()=>{dirty=true;start()};
+$("file").onchange=async()=>{const f=$("file").files[0];if(!f)return;try{await load(f)}catch(e){$("msg0").textContent=e.message}$("file").value=""};
+let dl=null;window.claude&&window.claude.use&&window.claude.use("downloads").then(d=>dl=d);
+$("save").onclick=async()=>{const file=new File([toCSV()],name,{type:"text/csv"});
+if(direct){try{if(!handle)handle=await showSaveFilePicker({suggestedName:name,types:TY});const w=await handle.createWritable();await w.write(toCSV());await w.close();dirty=false;state("Salvato in "+handle.name)}catch(e){state("Non salvato: le modifiche sono ancora qui.")}return}
+try{if(dl)await dl.save({filename:name,data:toCSV()});
+else if(navigator.canShare&&navigator.canShare({files:[file]}))await navigator.share({files:[file]});
+else{const a=document.createElement("a");a.href=URL.createObjectURL(file);a.download=name;a.click()}
+dirty=false;state("File esportato: controlla di averlo salvato.")}catch(e){state("Salvataggio annullato: modifiche non salvate.")}};
+onbeforeunload=e=>{if(dirty)e.preventDefault()};
+</script>
+</body>
+</html>
