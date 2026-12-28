@@ -7,6 +7,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Spese">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=1">
+<link rel="icon" href="apple-touch-icon.png?v=1">
 <style>
 :root{--bg:#f4f5f7;--card:#fff;--tx:#17191c;--mu:#6b7280;--ac:#0f766e;--in:#15803d;--out:#c2410c;--ln:#e5e7eb}
 @media (prefers-color-scheme:dark){:root{--bg:#111316;--card:#1b1e23;--tx:#f1f2f4;--mu:#9ca3af;--ac:#2dd4bf;--in:#4ade80;--out:#fb923c;--ln:#2b2f36}}
@@ -205,6 +207,7 @@ for(const t of custom?[]:out.tx.concat(out.rec))if(!out.cats[t.type].some(x=>x[0
 return out}
 let name="spese.csv",handle=null;
 const direct=!!window.showOpenFilePicker&&window.top===window;
+const mobile=typeof navigator!=="undefined"&&(/iPhone|iPad|Android/.test(navigator.userAgent)||(navigator.maxTouchPoints>1&&/Mac/.test(navigator.userAgent)));
 const TY=[{description:"CSV",accept:{"text/csv":[".csv"]}}];
 const load=async f=>{db=parse(await f.text());name=f.name;dirty=false;start()};
 function start(){$("start").hidden=true;$("app").hidden=false;syncPickers();state();render()}
@@ -218,7 +221,7 @@ let dl=null;window.claude&&window.claude.use&&window.claude.use("downloads").the
 $("save").onclick=async()=>{const file=new File([toCSV()],name,{type:"text/csv"});
 if(direct){try{if(!handle)handle=await showSaveFilePicker({suggestedName:name,types:TY});const w=await handle.createWritable();await w.write(toCSV());await w.close();dirty=false;state("Salvato in "+handle.name)}catch(e){if(e.name==="AbortError")state("Salvataggio annullato: modifiche non salvate.");else download()}return}
 try{if(dl)await dl.save({filename:name,data:toCSV()});
-else if(navigator.canShare&&navigator.canShare({files:[file]}))await navigator.share({files:[file]});
+else if(mobile&&navigator.canShare&&navigator.canShare({files:[file]}))await navigator.share({files:[file]});
 else return download();
 dirty=false;state("File esportato: controlla di averlo salvato.")}catch(e){state("Salvataggio annullato: modifiche non salvate.")}};
 onbeforeunload=e=>{if(dirty)e.preventDefault()};
@@ -269,7 +272,7 @@ catch(e){sheet.replaceChildren(head("Scarica"),el("div","mu","Non riesco a crear
 const nodes=[head("Scarica")];
 for(const[label,file]of files){const a=el("a","dl",label);a.href=URL.createObjectURL(file);a.download=file.name;
 a.onclick=()=>{msg.textContent="Download di "+file.name+" avviato: controlla la cartella Download.";if(file.name.endsWith(".csv")){dirty=false;state()}};nodes.push(a);
-if(!direct&&navigator.canShare&&navigator.canShare({files:[file]}))nodes.push(btn("Condividi / Salva su File",async()=>{try{await navigator.share({files:[file]})}catch(e){if(e.name!=="AbortError")msg.textContent="Condivisione non riuscita ("+e.name+"): usa il pulsante blu."}},"share"))}
+if(mobile&&navigator.canShare&&navigator.canShare({files:[file]}))nodes.push(btn("Condividi / Salva su File",async()=>{try{await navigator.share({files:[file]})}catch(e){if(e.name!=="AbortError")msg.textContent="Condivisione non riuscita ("+e.name+"): usa il pulsante blu."}},"share"))}
 sheet.replaceChildren(...nodes,msg);sheet.showModal()}
 </script>
 </body>
