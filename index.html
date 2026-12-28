@@ -23,6 +23,28 @@ button{cursor:pointer}.p{background:var(--ac);color:var(--bg);border:0;font-weig
 .cols{display:grid;grid-template-columns:360px minmax(0,1fr);gap:16px;align-items:start}
 .side{display:grid;grid-template-columns:1fr 1fr;column-gap:12px;align-items:stretch}.side>.wide{grid-column:1/-1}}
 </style>
+<style>
+:root{--bg:#f2f2f7;--card:rgba(255,255,255,.72);--fill:rgba(118,118,128,.12);--tx:#1c1c1e;--mu:#6e6e73;--ac:#007aff;--in:#248a3d;--out:#d70015;--ln:rgba(60,60,67,.14);--on:#fff;--seg:#fff}
+@media (prefers-color-scheme:dark){:root{--bg:#000;--card:rgba(28,28,30,.72);--fill:rgba(118,118,128,.24);--tx:#f5f5f7;--mu:#98989f;--ac:#0a84ff;--in:#30d158;--out:#ff453a;--ln:rgba(84,84,88,.5);--seg:#636366}}
+html{background:var(--bg)}
+body{background:transparent;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased;letter-spacing:-.01em}
+body::before{content:"";position:fixed;inset:-20%;z-index:-1;pointer-events:none;background:radial-gradient(35% 30% at 20% 15%,rgba(10,132,255,.22),transparent 70%),radial-gradient(35% 30% at 85% 30%,rgba(191,90,242,.18),transparent 70%),radial-gradient(40% 30% at 50% 90%,rgba(48,209,88,.14),transparent 70%)}
+section{background:var(--card);-webkit-backdrop-filter:saturate(180%) blur(24px);backdrop-filter:saturate(180%) blur(24px);border:.5px solid var(--ln);border-radius:22px;padding:18px;box-shadow:0 8px 28px rgba(0,0,0,.07)}
+h2{font-size:20px;font-weight:700;letter-spacing:-.022em}#start h2{font-size:32px}
+.big{font-size:40px;letter-spacing:-.035em;font-variant-numeric:tabular-nums}
+input,select,textarea,button{background:var(--fill);border:0;border-radius:12px;transition:transform .25s cubic-bezier(.34,1.56,.64,1),box-shadow .2s,filter .2s}
+input:focus,select:focus{outline:0;box-shadow:0 0 0 3.5px rgba(10,132,255,.4)}
+button{color:var(--ac);font-weight:600}button:hover{filter:brightness(1.06)}button:active{transform:scale(.95)}button:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+.p{background:var(--ac);color:var(--on);border-radius:14px}
+input[type=checkbox]{accent-color:var(--ac);width:20px!important;height:20px}
+.seg{display:flex;background:var(--fill);border-radius:11px;padding:2px;margin-bottom:10px}.seg button{background:none;color:var(--tx);border-radius:9px;padding:7px;font-size:14px}
+.seg button[aria-pressed=true]{background:var(--seg);box-shadow:0 2px 8px rgba(0,0,0,.14)}
+.bar{height:8px;background:var(--fill)}.bar i{border-radius:4px;transition:width .5s}
+.it b{font-variant-numeric:tabular-nums}.it .sm{background:none;color:var(--mu)}
+@keyframes up{from{opacity:0;transform:translateY(14px) scale(.98)}}
+section{animation:up .55s cubic-bezier(.2,.8,.2,1) backwards}.side section{animation-delay:.08s}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
 </head>
 <body>
 <section id="start"><h2>Le mie spese</h2><p class="mu">Apri il tuo file per continuare, oppure iniziane uno nuovo.</p>
@@ -38,7 +60,8 @@ button{cursor:pointer}.p{background:var(--ac);color:var(--bg);border:0;font-weig
 <section>
 <h2>Nuovo movimento</h2>
 <form id="f">
-<div class="r"><select id="type" style="width:40%"><option value="out">Spesa</option><option value="in">Entrata</option></select><input id="amt" inputmode="decimal" placeholder="Importo €" required></div>
+<div class="seg" role="group" aria-label="Tipo"><button type="button" data-v="out" aria-pressed="true">Spesa</button><button type="button" data-v="in" aria-pressed="false">Entrata</button></div>
+<div class="r"><select id="type" hidden><option value="out">Spesa</option><option value="in">Entrata</option></select><input id="amt" inputmode="decimal" placeholder="Importo €" required></div>
 <div class="r"><select id="cat"></select><input id="date" type="date" required></div>
 <div class="r"><input id="note" placeholder="Nota (facoltativa)"></div>
 <label class="r mu"><input type="checkbox" id="rec" style="width:auto"> Si ripete ogni mese</label>
@@ -55,7 +78,7 @@ button{cursor:pointer}.p{background:var(--ac);color:var(--bg);border:0;font-weig
 <script>
 const $=id=>document.getElementById(id);
 const CATS={out:["Spesa alimentare","Casa","Trasporti","Ristoranti","Svago","Abbonamenti","Salute","Shopping","Altro"],in:["Stipendio","Regali","Altro"]};
-const COL=["#0f766e","#ea580c","#2563eb","#db2777","#7c3aed","#ca8a04","#16a34a","#dc2626","#64748b"];
+const COL=["#007aff","#ff9500","#34c759","#ff2d55","#af52de","#ffcc00","#5ac8fa","#ff3b30","#8e8e93"];
 let db={tx:[],rec:[],bud:{}},dirty=false;
 const save=()=>{dirty=true;state()};
 const state=(t)=>{$("state").textContent=t||(dirty?"● Modifiche non salvate":"Nessuna modifica da salvare")};
@@ -94,6 +117,7 @@ del.onclick=()=>{if(asking!==k){asking=k}else{if(t.isRec){const r=db.rec.find(r=
 row.append(m,el("b",t.type,(t.type==="in"?"+":"−")+eur(t.amt)),del);list.append(row)}
 if(!tx.length)list.append(el("div","mu","Ancora niente. Aggiungi il primo movimento qui sopra."));
 }
+document.querySelectorAll(".seg button").forEach(b=>b.onclick=()=>{$("type").value=b.dataset.v;$("type").onchange();document.querySelectorAll(".seg button").forEach(x=>x.setAttribute("aria-pressed",x===b))});
 const fill=(s,a)=>s.replaceChildren(...a.map(c=>new Option(c,c)));
 fill($("cat"),CATS.out);fill($("bcat"),CATS.out);$("date").value=today();
 $("type").onchange=()=>fill($("cat"),CATS[$("type").value]);
