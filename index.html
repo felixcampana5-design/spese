@@ -91,7 +91,7 @@ a.dl{display:block;text-align:center;text-decoration:none;font-weight:600;backgr
 <section><h2>Dove vanno i soldi</h2><div class="r"><svg id="pie" viewBox="0 0 42 42" width="130" height="130" style="flex:none"></svg><div class="g" id="leg"></div></div></section>
 <section><h2>Budget mensili</h2><div id="bud"></div>
 <div class="r" style="margin-top:10px"><input type="hidden" id="bcat"><button type="button" class="pick" id="bcatb"></button><input id="bval" inputmode="decimal" placeholder="€ al mese"><button class="sm" id="bset">Salva</button></div></section>
-<section class="wide"><h2>Movimenti</h2><div id="list"></div></section>
+<section class="wide"><h2>Movimenti</h2><input type="search" id="q" placeholder="🔍 Cerca nelle note" aria-label="Cerca nelle note" autocomplete="off"><div class="mu" id="found" role="status" style="margin:8px 0"></div><div id="list"></div></section>
 </div></div>
 </div>
 <dialog id="sheet"></dialog>
@@ -115,6 +115,7 @@ const monthTx=m=>db.tx.filter(t=>t.date.startsWith(m)).concat(recIn(m));
 function balance(){let all=db.tx.filter(t=>t.date<=today());for(const r of db.rec)for(let m=r.date.slice(0,7);m<=today().slice(0,7);m=shift(m,1))all=all.concat(recIn(m).filter(x=>x.id===r.id));return all.reduce((s,t)=>s+(t.type==="in"?t.amt:-t.amt),0)}
 const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e};
 let asking=null;
+const norm=v=>v.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
 function render(){
 const tx=monthTx(ym).sort((a,b)=>b.date.localeCompare(a.date));
 $("month").textContent=new Date(ym+"-15").toLocaleDateString("it-IT",{month:"long",year:"numeric"});
@@ -133,11 +134,17 @@ const h=el("div","r mu");h.style.marginBottom="4px";h.append(el("span","g",iconO
 const b=el("div","bar"),i=el("i");i.style.width=Math.min(100,u/max*100)+"%";i.style.background=u>max?"var(--out)":"var(--ac)";b.append(i);w.append(h,b);bud.append(w)}
 if(!Object.keys(db.bud).length)bud.append(el("div","mu","Nessun budget. Impostane uno qui sotto (0 per toglierlo)."));
 const list=$("list");list.replaceChildren();
-for(const t of tx){const row=el("div","it"),m=el("div","g");m.append(el("div",null,t.cat+(t.isRec?" ↻":"")),el("div","mu",t.date.split("-").reverse().join("/")+(t.note?" · "+t.note:"")));
+const term=norm($("q").value.trim());let shown=tx;
+if(term){const months=new Set(db.tx.map(t=>t.date.slice(0,7)));db.rec.forEach(r=>{for(let m=r.date.slice(0,7);m<=today().slice(0,7);m=shift(m,1))months.add(m)});
+shown=[...months].flatMap(monthTx).filter(t=>norm(t.note||"").includes(term)).sort((a,b)=>b.date.localeCompare(a.date))}
+const net=shown.reduce((s,t)=>s+(t.type==="in"?t.amt:-t.amt),0);
+$("found").textContent=term?shown.length+(shown.length===1?" risultato":" risultati")+" in tutti i mesi · totale "+eur(net):"";
+for(const t of shown){const row=el("div","it"),m=el("div","g");m.append(el("div",null,t.cat+(t.isRec?" ↻":"")),el("div","mu",t.date.split("-").reverse().join("/")+(t.note?" · "+t.note:"")));
 const k=t.id+t.date,del=el("button","sm",asking===k?(t.isRec?"Ferma da qui?":"Elimina?"):"✕");del.setAttribute("aria-label","Elimina");
 del.onclick=()=>{if(asking!==k){asking=k}else{if(t.isRec){const r=db.rec.find(r=>r.id===t.id);r.end=t.date.slice(0,7)}else db.tx=db.tx.filter(x=>x.id!==t.id);asking=null;save()}render()};
 row.append(el("span","ico",iconOf(t.type,t.cat)),m,el("b",t.type,(t.type==="in"?"+":"−")+eur(t.amt)),del);list.append(row)}
-if(!tx.length)list.append(el("div","mu","Ancora niente. Aggiungi il primo movimento qui sopra."));
+if(term&&!shown.length)list.append(el("div","mu","Nessuna nota corrisponde."));
+else if(!shown.length)list.append(el("div","mu","Ancora niente. Aggiungi il primo movimento qui sopra."));
 }
 document.querySelectorAll(".seg button").forEach(b=>b.onclick=()=>{$("type").value=b.dataset.v;$("type").onchange();document.querySelectorAll(".seg button").forEach(x=>x.setAttribute("aria-pressed",x===b))});
 const sheet=$("sheet");
@@ -283,6 +290,7 @@ for(let n=1;n<=12;n++){const m=y+"-"+pad(n),b=btn(new Date(y,n-1,15).toLocaleDat
 sheet.replaceChildren(head(String(y),btn("‹",()=>openMonth(y-1)),btn("›",()=>openMonth(y+1))),g,btn("Questo mese",()=>{ym=today().slice(0,7);sheet.close();render()}));
 if(!sheet.open)sheet.showModal()}
 $("month").onclick=()=>openMonth();
+$("q").oninput=render;
 </script>
 </body>
 </html>
