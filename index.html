@@ -63,7 +63,7 @@ dialog::backdrop{background:rgba(0,0,0,.35)}dialog[open]{animation:sheet .4s cub
 <section id="start"><h2>Le mie spese</h2><p class="mu">Apri il tuo file per continuare, oppure iniziane uno nuovo.</p>
 <div class="r"><button class="p" id="open">Apri file</button><button id="new">Nuovo file</button></div><input type="file" id="file" accept=".csv,text/csv" hidden><div class="mu" id="msg0" role="status"></div></section>
 <div id="app" hidden>
-<section style="position:sticky;top:env(safe-area-inset-top);z-index:1"><div class="r" style="margin:0"><span class="g mu" id="state" role="status"></span><button class="sm p" id="save">Salva file</button></div></section>
+<section style="position:sticky;top:env(safe-area-inset-top);z-index:1"><div class="r" style="margin:0"><span class="g mu" id="state" role="status"></span><button class="sm" id="copy">Scarica copia</button><button class="sm p" id="save">Salva file</button></div></section>
 <div class="cols"><div>
 <section>
 <div class="r"><button class="sm" id="prev" aria-label="Mese precedente">‹</button><b class="g" id="month" style="text-align:center;text-transform:capitalize"></b><button class="sm" id="next" aria-label="Mese successivo">›</button></div>
@@ -211,12 +211,14 @@ $("open").onclick=async()=>{if(!direct)return $("file").click();
 try{const[h]=await showOpenFilePicker({types:TY});await load(await h.getFile());handle=h}catch(e){if(e.name!=="AbortError")$("msg0").textContent=e.message}};
 $("new").onclick=()=>{dirty=true;start()};
 $("file").onchange=async()=>{const f=$("file").files[0];if(!f)return;try{await load(f)}catch(e){$("msg0").textContent=e.message}$("file").value=""};
+function download(){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([toCSV()],{type:"text/csv"}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);dirty=false;state("Scaricato "+name+": lo trovi nei Download.")}
+$("copy").onclick=download;
 let dl=null;window.claude&&window.claude.use&&window.claude.use("downloads").then(d=>dl=d);
 $("save").onclick=async()=>{const file=new File([toCSV()],name,{type:"text/csv"});
-if(direct){try{if(!handle)handle=await showSaveFilePicker({suggestedName:name,types:TY});const w=await handle.createWritable();await w.write(toCSV());await w.close();dirty=false;state("Salvato in "+handle.name)}catch(e){state("Non salvato: le modifiche sono ancora qui.")}return}
+if(direct){try{if(!handle)handle=await showSaveFilePicker({suggestedName:name,types:TY});const w=await handle.createWritable();await w.write(toCSV());await w.close();dirty=false;state("Salvato in "+handle.name)}catch(e){if(e.name==="AbortError")state("Salvataggio annullato: modifiche non salvate.");else download()}return}
 try{if(dl)await dl.save({filename:name,data:toCSV()});
 else if(navigator.canShare&&navigator.canShare({files:[file]}))await navigator.share({files:[file]});
-else{const a=document.createElement("a");a.href=URL.createObjectURL(file);a.download=name;a.click()}
+else return download();
 dirty=false;state("File esportato: controlla di averlo salvato.")}catch(e){state("Salvataggio annullato: modifiche non salvate.")}};
 onbeforeunload=e=>{if(dirty)e.preventDefault()};
 </script>
